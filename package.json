@@ -22,7 +22,9 @@
     "dev": "vite",
     "check": "vue-tsc --noEmit",
     "build": "npm run check && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:tiling": "mkdir -p node_modules/.cache && rolldown scripts/tiling.check.ts --file node_modules/.cache/tiling-check.mjs --platform node --format esm && node node_modules/.cache/tiling-check.mjs",
+    "test": "npm run test:tiling"
   },
   "engines": {
     "node": "22.23.4"

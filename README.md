@@ -8,12 +8,17 @@
 2. 轮廓量点
 3. 拔模校核
 4. 修模交底
+5. 纸样拼印（按实物 1:1 拼印剖面纸样：5 mm 搭边、避倒扣尖角的三页排定、接缝与对位线标注、背模反面翻面合线、改轮廓旧页补印拼回、逐张点收与中断恢复）
 
-核心数据包括 量点截面、拔模方案、倒扣交底单。
+核心数据包括 量点截面、拔模方案、倒扣交底单、拼印原套与点收台账。
 
 ## 浏览器计算
 
 把截面按拔模方向排序，相邻截面的左缘不能向中心收回、右缘不能向中心收回，收回量超允许偏差记作倒扣。依左右缘扩张量和轴向距离计算最小侧壁角，并在剖面标示问题位置。
+
+### 纸样拼印
+
+`/tiling` 把剖面纸样按毫米 1:1 排到纸页上，相邻页固定 5 mm 搭边并生成上下对位线。规划器会诊断「最少两页时所有合法挪缝位置是否都经过倒扣尖角」，再搜索满足尖角安全距的最少页数与锚点，输出接缝/搭边带/对位线坐标、今晚可贴范围与明早补贴页；支持背模反面镜像版与翻面合线校验、锁定接缝网格的改轮廓补印（按页内容指纹判定补印页）、旧页＋补印页混装拼回校验，以及带幂等凭据的逐张点收台账（中断后按记录恢复、重试不重复计张）。可导出物理尺寸的逐页 SVG、多页 1:1 PDF、拼印套件与点收记录 JSON。排定口径与夜班样例数字见 [`docs/纸样拼印排定方案.md`](docs/纸样拼印排定方案.md)，机器可读摘要见 [`docs/tiling-plan-summary.json`](docs/tiling-plan-summary.json)。
 
 预置方案和演示资料由 `src/domain/` 提供。记录、演算快照和交接凭证存入当前站点的浏览器存储。每次演算保存输入名称、参数和结果，已有签发记录可随结果导出 JSON。首次打开时装载样例，刷新时保留浏览器状态。
 
@@ -26,6 +31,7 @@ docker compose up -d --build --wait
 访问 http://localhost:18852。可在命令前添加 `FRONTEND_PORT=其他端口`。容器运行生产版静态页面，NGINX 对前端路由做回落。结束使用后执行 `docker compose down`。
 
 本地开发使用 Node.js 22.23.4。执行 `npm ci` 和 `npm run dev`，生产构建执行 `npm run build`。
+纸样拼印的需求断言（拼版/诊断/幂等点收/拼回/PDF）执行 `npm test`（等价 `npm run test:tiling`）。
 
 | 演示身份 | 录入记录 | 运行演算 | 签发 | 导出签发凭证 |
 |---|---|---|---|---|
@@ -54,7 +60,7 @@ Vue 3.5.47, Vue Router 5.6.1, Pinia 4.1.0, Element Plus 2.14.9, Vite 8.4.1, Type
 src/                         浏览器端应用
   main.ts                    挂载 Vue、Pinia、路由和 Element Plus 组件
   Shell.vue                  全局导航与演示身份切换
-  router.ts                  四个业务页面的路由与默认跳转
+  router.ts                  五个业务页面的路由与默认跳转
   store.ts                   Pinia 工作区状态与更新订阅
   library.ts                 Element Plus 按钮与状态标签封装
   library-components.d.ts    全局组件的模板类型声明
@@ -62,12 +68,27 @@ src/                         浏览器端应用
     records.ts               「轮廓量点」的录入字段与初始样例
     controls.ts              「拔模校核」的参数与对比方案
     analysis.ts              按拉拔方向检查轮廓横截面扩张和倒扣位置
+  tiling/                    「纸样拼印」领域模块（毫米几何与工作流）
+    types.ts                 纸型/轮廓版本/拼版方案/清单/点收台账类型
+    geometry.ts              几何工具、指纹哈希、镜像、截面数据成样
+    presets.ts               A4/A3 纸型、夜班 TZ-68 故事剖面 A 与修模 B
+    planner.ts               两页必过尖角诊断、锚点搜索、三页排定与策略
+    alignment.ts             对位线生成、注册校验、翻面合线校验
+    manifest.ts              补印判页、原套清单与旧页＋补印拼回校验
+    ledger.ts                幂等点收台账与中断恢复纯函数
+    printLayout.ts           1:1 页面坐标映射与整版示意图模型
+    printSvg.ts / printPdf.ts  物理 mm 逐页 SVG 与零依赖多页 1:1 PDF
+    storage.ts / workspace.ts / store.ts  拼印状态持久化、动作与 Pinia
   pages/                     路由页面
     Overview.vue             「截面首页」的示例图与当前进度
     Records.vue              「轮廓量点」的维护、检索和分组筛选
     Workbench.vue            「拔模校核」的参数调整、选样与复核结果
     Handoff.vue              「修模交底」的历史、签发与凭证下载
+    Tiling.vue               「纸样拼印」排定、出件、改版补印与点收总装页
   components/                跨页面的界面组件
+    tiling/TilingPlanFigure.vue  整版拼印示意图（接缝/搭边/对位线/尖角/范围）
+    tiling/ReceiptBoard.vue      逐张点收、中断恢复、幂等重试与流水
+    tiling/RevisionPanel.vue     改轮廓、补印登记与混装拼回校验
     FieldInput.vue           按字段类型显示数值、文本或选项输入
     MetricsStrip.vue         显示关键指标及读数口径
     PlotPanel.vue            把计算结果绘制成条形图或几何图
@@ -88,6 +109,13 @@ src/                         浏览器端应用
     base.css                 配色、字体、表单元素与通用样式
     layout.css               导航、页面栅格和响应式布局
     results.css              指标、分析图和复核结果的样式
+    tiling.css               纸样拼印页、指标卡、点收板与补印面板样式
+  scripts/
+    tiling.check.ts          纸样拼印需求断言（npm test，经 rolldown 打包运行）
+    dump-artifacts.ts        开发用：导出样例 SVG/PDF 到 /tmp 目检
+  docs/
+    纸样拼印排定方案.md       夜班 TZ-68 排定数字、施工/点收/补印规程
+    tiling-plan-summary.json 排定方案的机器可读坐标摘要
 brief.json                   场景信息、页面标题、主题色与演示流程
 index.html                   Vite 应用入口文档
 package.json                 运行脚本与锁定的直接依赖
